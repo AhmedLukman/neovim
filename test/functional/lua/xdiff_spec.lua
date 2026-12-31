@@ -93,6 +93,20 @@ describe('xdiff bindings', function()
       )
     end)
 
+    it('stops when on_hunk returns a negative number #20319', function()
+      local calls = exec_lua(function()
+        local count = 0
+        assert(vim.text.diff(a2, b2, {
+          on_hunk = function()
+            count = count + 1
+            return -1
+          end,
+        }) == nil)
+        return count
+      end)
+      eq(1, calls)
+    end)
+
     it('with error callback', function()
       t.matches(
         [[on_hunk: %.%.%./xdiff_spec%.lua%:0%: ERROR1]],

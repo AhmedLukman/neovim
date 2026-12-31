@@ -35,6 +35,7 @@ typedef struct {
   mmfile_t *mb;
   int64_t linematch;
   bool iwhite;
+  bool cancelled;
 } hunkpriv_t;
 
 #include "lua/xdiff.c.generated.h"
@@ -166,14 +167,10 @@ static int call_on_hunk_cb(int start_a, int count_a, int start_b, int count_b, v
     return -1;
   }
 
-  int r = 0;
-  if (lua_isnumber(lstate, -1)) {
-    r = (int)lua_tonumber(lstate, -1);
-  }
-
+  priv->cancelled = lua_tonumber(lstate, -1) < 0;
   lua_pop(lstate, 1);
   lua_settop(lstate, fidx);
-  return r;
+  return priv->cancelled ? -1 : 0;
 }
 
 static mmfile_t get_string_arg(lua_State *lstate, int idx)
@@ -305,7 +302,7 @@ int nlua_xdl_diff(lua_State *lstate)
   }
 
   luaL_Buffer buf;
-  hunkpriv_t priv;
+  hunkpriv_t priv = { 0 };
   switch (mode) {
   case kNluaXdiffModeUnified:
     luaL_buffinit(lstate, &buf);
@@ -334,7 +331,8 @@ int nlua_xdl_diff(lua_State *lstate)
     break;
   }
 
-  if (xdl_diff(&ma, &mb, &params, &cfg, &ecb) == -1) {
+  // xdiff also returns -1 when on_hunk requests an early stop.
+  if (xdl_diff(&ma, &mb, &params, &cfg, &ecb) == -1 && !priv.cancelled) {
     if (!ERROR_SET(&err)) {
       api_set_error(&err, kErrorTypeException, "diff operation failed");
     }
